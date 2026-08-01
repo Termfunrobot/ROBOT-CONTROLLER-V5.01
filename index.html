@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Robot Controller PRO V5.02 (Dispenser Mode Only)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&family=Fira+Code:wght@400;500&display=swap');
+        body { font-family: 'Sarabun', sans-serif; }
+        
+        .primary-auth-bg { 
+            background: linear-gradient(135deg, #ef4444 0%, #991b1b 100%);
+            min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; 
+            position: relative; overflow: hidden;
+        }
+        .bubble { position: absolute; background: rgba(255,255,255,0.1); border-radius: 50%; z-index: 0; }
+        .glass-card { 
+            background: rgba(255, 255, 255, 0.95); border-radius: 40px; 
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); 
+            width: 100%; max-width: 650px; overflow: hidden; border: 8px solid #ffffff;
+            position: relative; z-index: 10;
+        }
+        .hidden-section { display: none !important; }
+        #messageBox { position: fixed; top: 20px; right: 20px; padding: 15px 25px; border-radius: 20px; color: white; z-index: 10000; display: none; box-shadow: 0 10px 20px rgba(0,0,0,0.1); font-weight: bold; }
+        .loader { border-top-color: #ef4444; animation: spinner 0.8s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #fee2e2; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #fca5a5; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #ef4444; }
+        .dark ::-webkit-scrollbar-track { background: #450a0a; }
+        .dark ::-webkit-scrollbar-thumb { background: #7f1d1d; }
+        .dark ::-webkit-scrollbar-thumb:hover { background: #991b1b; }
+
+        #block-list { display: flex; flex-direction: column; gap: 0; }
+        .robot-block { position: relative; margin-top: -2px; border-radius: 0px; user-select: none; cursor: grab; transition: transform 0.1s, box-shadow 0.1s; }
+        .robot-block-wrapper { position: relative; z-index: 1; }
+        .robot-block-wrapper:hover { z-index: 10; }
+        .robot-block-wrapper:first-child .robot-block { border-top-left-radius: 16px; border-top-right-radius: 16px; margin-top: 0; }
+        .robot-block-wrapper:last-child .robot-block { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; border-bottom-width: 4px; }
+        .robot-block:active { cursor: grabbing; }
+        .pressable-btn { transition: all 0.1s ease; position: relative; cursor: pointer; }
+        .pressable-btn:active { transform: translateY(2px); }
+        .toolbox-btn[draggable=true] { cursor: grab; }
+        .toolbox-btn[draggable=true]:active { cursor: grabbing; }
+    </style>
+</head>
+<body class="min-h-screen bg-white dark:bg-red-950 text-red-900 dark:text-red-50 transition-colors duration-200">
+
+    <div id="messageBox"></div>
+    <div id="loadingOverlay" class="fixed inset-0 bg-white/80 backdrop-blur-md z-[9999] hidden flex flex-col items-center justify-center">
+        <div class="loader ease-linear rounded-full border-4 border-red-200 h-16 w-16 mb-4"></div>
+        <p class="text-red-600 font-bold text-xl">กำลังประมวลผล...</p>
+    </div>
+
+    <!-- ส่วนหน้าแรก (เลือกโหมด) -->
+    <div id="authWrapper" class="primary-auth-bg w-full">
+        <div class="bubble w-32 h-32 top-10 left-10 animate-pulse"></div>
+        <div class="bubble w-48 h-48 bottom-10 right-10 animate-pulse"></div>
+        
+        <div class="glass-card p-8 md:p-12 self-center w-full text-center">
+            <div class="w-24 h-24 bg-red-50 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 text-5xl shadow-inner border-4 border-white animate-bounce">
+                <i id="start-mode-icon" class="fas fa-robot"></i>
+            </div>
+            <h2 class="text-3xl sm:text-4xl font-black text-red-700 mb-1">Robot Controller</h2>
+            <p class="text-red-500 font-bold text-sm sm:text-base mb-6">PRO V5.02 <span class="text-xs text-slate-500 font-normal">(Dispenser Edition)</span></p>
+            
+            <div class="bg-red-50 p-3 rounded-2xl border-2 border-red-100 mb-6 text-center">
+                <label class="block text-xs font-extrabold text-red-600 uppercase tracking-wider mb-2">⚙️ โหมดที่ใช้งาน</label>
+                <div class="flex justify-center">
+                    <button id="mode-btn-dispense" class="pressable-btn flex flex-col items-center justify-center p-4 w-full max-w-sm rounded-xl border-2 font-extrabold text-lg transition-all bg-red-600 text-white border-red-800 shadow-md">
+                        <i class="fas fa-box text-3xl mb-2"></i> หุ่นยนต์จ่ายวัตถุ
+                    </button>
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                <button onclick="enterApp()" class="w-full bg-red-600 hover:bg-red-500 text-white font-extrabold py-4 rounded-2xl text-xl shadow-xl transition-all active:scale-95 border-b-[6px] border-red-800 pressable-btn flex items-center justify-center gap-3">
+                    <i class="fas fa-play"></i> เริ่มต้นใช้งาน
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ส่วนแอปหลัก -->
+    <div id="appWrapper" class="hidden-section flex flex-col min-h-screen">
+        <header class="bg-white/95 dark:bg-red-900/95 backdrop-blur-md border-b-4 border-red-100 dark:border-red-800 px-4 sm:px-6 py-3 sticky top-0 z-50 shadow-md space-y-3">
+            <div class="flex flex-col xl:flex-row justify-between items-center gap-3">
+                <div class="flex items-center gap-3">
+                    <h1 class="text-xl sm:text-2xl font-black text-red-600 dark:text-white flex items-center gap-2">
+                        <i class="fas fa-rocket"></i> <span class="hidden sm:inline">ROBOT CONTROLLER V5.02</span>
+                    </h1>
+                    <button id="header-mode-indicator" class="px-3 py-1 rounded-full text-xs font-extrabold flex items-center gap-1.5 shadow-inner transition-colors bg-red-100 text-red-800 border border-red-300 dark:bg-red-950 dark:text-red-200 dark:border-red-700">
+                        <i class="fas fa-box text-red-500"></i> โหมด: จ่ายวัตถุ
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2.5 w-full xl:w-auto">
+                    <div class="flex items-center gap-2 bg-red-50 dark:bg-red-950 px-3 py-1.5 rounded-xl border border-red-200 dark:border-red-800 shadow-inner">
+                        <div id="status-indicator" class="w-3 h-3 rounded-full bg-red-300 dark:bg-red-600 transition-colors"></div>
+                        <span id="connection-status" class="text-xs font-bold text-red-600 dark:text-red-400">พอร์ต: ยังไม่เชื่อมต่อ</span>
+                        <button id="connect-btn" onclick="connectArduino()" class="pressable-btn ml-1 px-2.5 py-1 bg-red-800 hover:bg-red-700 text-white text-xs font-bold rounded-lg border-b-[2px] border-red-950 transition-all disabled:opacity-50">
+                            <i class="fas fa-usb"></i> เชื่อมต่อ
+                        </button>
+                    </div>
+
+                    <button id="send-btn" onclick="sendBlocksToRobot()" class="pressable-btn flex items-center justify-center gap-2 px-5 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-xl font-extrabold transition-all disabled:opacity-50 shadow text-sm sm:text-base border-2 border-red-500 border-b-[4px] border-b-red-800">
+                        <i class="fas fa-bolt"></i> ส่งให้หุ่นยนต์ (ด่วน!)
+                    </button>
+
+                    <div class="flex items-center gap-2 pl-2 border-l-2 border-red-200 dark:border-red-800">
+                        <button onclick="openFirmwareModal()" class="pressable-btn flex items-center gap-1.5 px-3 py-1.5 bg-red-800 hover:bg-red-700 text-white rounded-xl font-bold shadow transition-all border-b-[3px] border-red-950 text-xs" title="ดูโค้ด Arduino">
+                            <i class="fas fa-code"></i> เฟิร์มแวร์
+                        </button>
+                        
+                        <button id="theme-toggle-btn" onclick="toggleTheme()" class="pressable-btn w-8 h-8 text-red-600 bg-red-100 dark:bg-red-800 dark:text-red-100 hover:bg-red-200 dark:hover:bg-red-700 rounded-xl shadow border-b-[3px] border-red-300 dark:border-red-950 transition-all flex items-center justify-center text-sm"></button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="toolbox-container" class="pt-2 border-t border-red-100 dark:border-red-800 flex flex-wrap gap-2 items-center justify-center xl:justify-start overflow-x-auto max-h-[180px] pb-1">
+                <span class="text-xs font-extrabold text-red-500 dark:text-red-300 flex items-center gap-1 mr-1">
+                    <i class="fas fa-cubes"></i> พื้นฐาน:
+                </span>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'FORWARD')" ondragend="removeIndicator()" onclick="addBlock('FORWARD')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-blue-700 dark:text-blue-300 border-2 border-b-[3px] border-blue-300 dark:border-blue-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-blue-500 text-white rounded text-xs"><i class="fas fa-arrow-up"></i></span> เดินหน้า</button>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'BACKWARD')" ondragend="removeIndicator()" onclick="addBlock('BACKWARD')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-orange-50 hover:bg-orange-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-orange-700 dark:text-orange-300 border-2 border-b-[3px] border-orange-300 dark:border-orange-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-orange-500 text-white rounded text-xs"><i class="fas fa-arrow-down"></i></span> ถอยหลัง</button>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'TURN_LEFT')" ondragend="removeIndicator()" onclick="addBlock('TURN_LEFT')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-pink-50 hover:bg-pink-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-pink-700 dark:text-pink-300 border-2 border-b-[3px] border-pink-300 dark:border-pink-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-pink-500 text-white rounded text-xs"><i class="fas fa-undo"></i></span> หมุนซ้าย</button>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'TURN_RIGHT')" ondragend="removeIndicator()" onclick="addBlock('TURN_RIGHT')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 hover:bg-purple-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-purple-700 dark:text-purple-300 border-2 border-b-[3px] border-purple-300 dark:border-purple-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-purple-500 text-white rounded text-xs"><i class="fas fa-redo"></i></span> หมุนขวา</button>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'PIVOT_LEFT')" ondragend="removeIndicator()" onclick="addBlock('PIVOT_LEFT')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-fuchsia-50 hover:bg-fuchsia-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-fuchsia-700 dark:text-fuchsia-300 border-2 border-b-[3px] border-fuchsia-300 dark:border-fuchsia-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-fuchsia-500 text-white rounded text-xs"><i class="fas fa-reply"></i></span> ตีวงซ้าย</button>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'PIVOT_RIGHT')" ondragend="removeIndicator()" onclick="addBlock('PIVOT_RIGHT')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-violet-50 hover:bg-violet-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-violet-700 dark:text-violet-300 border-2 border-b-[3px] border-violet-300 dark:border-violet-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-violet-500 text-white rounded text-xs"><i class="fas fa-share"></i></span> ตีวงขวา</button>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'SLIDE_LEFT')" ondragend="removeIndicator()" onclick="addBlock('SLIDE_LEFT')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-teal-50 hover:bg-teal-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-teal-700 dark:text-teal-300 border-2 border-b-[3px] border-teal-300 dark:border-teal-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-teal-500 text-white rounded text-xs"><i class="fas fa-angle-double-left"></i></span> สไลด์ซ้าย</button>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'SLIDE_RIGHT')" ondragend="removeIndicator()" onclick="addBlock('SLIDE_RIGHT')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 border-2 border-b-[3px] border-emerald-300 dark:border-emerald-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-emerald-500 text-white rounded text-xs"><i class="fas fa-angle-double-right"></i></span> สไลด์ขวา</button>
+                <button draggable="true" ondragstart="handleToolboxDragStart(event, 'CHECK_WALL')" ondragend="removeIndicator()" onclick="addBlock('CHECK_WALL')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-300 border-2 border-b-[3px] border-amber-300 dark:border-amber-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-amber-500 text-white rounded text-xs"><i class="fas fa-shield-alt"></i></span> เช็คตั้งลำ</button>
+                
+                <span id="toolbox-dispenser-group" class="inline-flex gap-2">
+                    <button draggable="true" ondragstart="handleToolboxDragStart(event, 'DISPENSE_PIN2')" ondragend="removeIndicator()" onclick="addBlock('DISPENSE_PIN2')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-indigo-700 dark:text-indigo-300 border-2 border-b-[3px] border-indigo-300 dark:border-indigo-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-indigo-500 text-white rounded text-xs"><i class="fas fa-box"></i></span> วัตถุ 1 (Pin 2)</button>
+                    <button draggable="true" ondragstart="handleToolboxDragStart(event, 'DISPENSE_PIN3')" ondragend="removeIndicator()" onclick="addBlock('DISPENSE_PIN3')" class="pressable-btn toolbox-btn flex items-center gap-1.5 px-3 py-1.5 bg-sky-50 hover:bg-sky-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-sky-700 dark:text-sky-300 border-2 border-b-[3px] border-sky-300 dark:border-sky-700 rounded-xl shadow-sm text-xs sm:text-sm font-extrabold"><span class="p-1 bg-sky-500 text-white rounded text-xs"><i class="fas fa-box-open"></i></span> วัตถุ 2 (Pin 3)</button>
+                </span>
+
+                <span id="toolbox-call-functions-group" class="inline-flex items-center gap-1.5 pl-2 border-l-2 border-red-200 dark:border-red-800">
+                    <button draggable="true" ondragstart="handleToolboxDragStart(event, 'CALL_SUB')" ondragend="removeIndicator()" onclick="addBlock('CALL_SUB')" class="pressable-btn toolbox-btn flex items-center gap-1 px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-900 dark:bg-rose-950 dark:text-rose-100 border-2 border-b-[3px] border-rose-400 dark:border-rose-700 rounded-xl shadow-sm text-xs font-extrabold"><span class="p-1 bg-rose-600 text-white rounded text-xs"><i class="fas fa-layer-group"></i></span> เรียกฟังก์ชัน</button>
+                </span>
+            </div>
+        </header>
+
+        <div class="max-w-[1800px] w-full mx-auto p-4 sm:p-6 space-y-6 relative flex-grow">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                
+                <div class="lg:col-span-5 flex flex-col h-full min-h-[600px] max-h-[850px]">
+                    
+                    <div class="flex gap-2 mb-3">
+                        <button id="tab-btn-main" onclick="switchTab('MAIN')" class="pressable-btn flex-1 py-3 px-4 rounded-2xl font-black text-sm sm:text-base transition-all bg-red-600 text-white shadow-md border-b-[4px] border-red-800 flex items-center justify-center gap-2">
+                            <i class="fas fa-rocket"></i> ฟังก์ชันหลัก (Main)
+                        </button>
+                        <button id="tab-btn-func" onclick="switchTab('FUNC')" class="pressable-btn flex-1 py-3 px-4 rounded-2xl font-black text-sm sm:text-base transition-all bg-white dark:bg-red-950 text-gray-700 dark:text-red-200 hover:bg-red-50 border-2 border-red-200 dark:border-red-800 flex items-center justify-center gap-2">
+                            <i class="fas fa-puzzle-piece text-rose-500"></i> ฟังก์ชันรอง (Sub)
+                        </button>
+                    </div>
+
+                    <div class="bg-white dark:bg-red-900/80 p-5 rounded-3xl shadow-xl border-2 border-red-100 dark:border-red-800 transition-colors flex flex-col h-full flex-1">
+                        <div class="flex justify-between items-center mb-4 pb-3 border-b-2 border-red-50 dark:border-red-800 transition-colors flex-wrap gap-2">
+                            <div>
+                                <h2 id="workspace-title" class="text-2xl font-extrabold text-red-800 dark:text-red-100">📋 พื้นที่: ฟังก์ชันหลัก</h2>
+                            </div>
+                            <div class="flex gap-2 flex-wrap justify-end">
+                                <input type="file" id="file-input" class="hidden" accept=".json" onchange="loadFile(event)">
+                                <button id="load-sample-btn" onclick="loadSampleProgram()" class="pressable-btn text-sm font-bold flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-300 transition-all border-2 border-b-[4px] border-indigo-200 dark:border-indigo-700" title="โหลดโปรแกรมตัวอย่าง"><i class="fas fa-file-code"></i> ตัวอย่าง</button>
+                                <button id="load-btn" onclick="document.getElementById('file-input').click()" class="pressable-btn text-sm font-bold flex items-center gap-1 px-3 py-2 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950 dark:text-red-300 transition-all border-2 border-b-[4px] border-red-200 dark:border-red-700" title="เปิดไฟล์"><i class="fas fa-folder-open"></i> เปิด</button>
+                                <button id="save-btn" onclick="saveFile()" class="pressable-btn text-sm font-bold flex items-center gap-1 px-3 py-2 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950 dark:text-red-300 transition-all border-2 border-b-[4px] border-red-200 dark:border-red-700" title="บันทึกไฟล์"><i class="fas fa-save"></i> บันทึก</button>
+                                <button id="clear-btn" onclick="clearBlocks()" class="pressable-btn text-sm font-bold flex items-center gap-1 px-3 py-2 rounded-xl bg-red-100 text-red-800 hover:bg-red-200 dark:bg-red-950 dark:text-red-400 disabled:opacity-50 transition-all border-2 border-b-[4px] border-red-300 dark:border-red-800" title="ล้างบล็อกหน้านี้"><i class="fas fa-trash"></i> ล้าง</button>
+                            </div>
+                        </div>
+
+                        <div id="func-selector-bar" class="hidden mb-3 p-3 bg-red-50 dark:bg-red-950/80 rounded-2xl border-2 border-red-200 dark:border-red-800 space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="text-xs font-extrabold text-red-700 dark:text-red-300 flex items-center gap-1"><i class="fas fa-folder-tree"></i> เลือกหรือตั้งชื่อฟังก์ชันรอง:</span>
+                                <div class="flex gap-1">
+                                    <button onclick="addNewSubFunction()" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold rounded-lg shadow transition-all"><i class="fas fa-plus"></i> เพิ่มฟังก์ชันรอง</button>
+                                    <button onclick="renameCurrentSubFunction()" class="px-2 py-1 bg-amber-500 hover:bg-amber-400 text-white text-xs font-extrabold rounded-lg shadow transition-all" title="เปลี่ยนชื่อฟังก์ชันนี้"><i class="fas fa-pen"></i></button>
+                                    <button onclick="deleteCurrentSubFunction()" class="px-2 py-1 bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold rounded-lg shadow transition-all" title="ลบฟังก์ชันนี้ทิ้ง"><i class="fas fa-trash"></i></button>
+                                </div>
+                            </div>
+                            <div id="sub-func-list-container" class="flex flex-wrap gap-1.5 max-h-[80px] overflow-y-auto p-1"></div>
+                        </div>
+
+                        <div id="workspace-container" class="flex-1 overflow-x-hidden overflow-y-auto bg-red-50/30 dark:bg-red-950/40 border-2 border-dashed border-red-300 dark:border-red-800 rounded-2xl p-4 space-y-1 min-h-[400px] transition-colors relative" ondragover="handleWorkspaceDragOver(event)" ondrop="handleWorkspaceDrop(event)">
+                            <div id="empty-workspace-msg" class="absolute inset-0 flex flex-col items-center justify-center text-red-400 dark:text-red-700 p-4 text-center pointer-events-none transition-opacity">
+                                <i class="fas fa-cubes text-6xl mb-3 opacity-30"></i>
+                                <p id="empty-text-desc" class="font-extrabold text-2xl text-red-500/50">ลากคำสั่งมาเรียงสำหรับฟังก์ชันหลัก</p>
+                            </div>
+                            <div id="block-list" class="relative z-10 pb-12"></div>
+                        </div>
+
+                        <div id="trash-bin" class="mt-4 border-2 border-dashed border-red-400 dark:border-red-900/50 bg-white dark:bg-red-950/30 rounded-2xl p-4 flex items-center justify-center gap-2 text-red-600 dark:text-red-400 text-lg font-extrabold transition-all shadow-inner" ondragover="allowDrop(event)" ondragenter="highlightTrash(true)" ondragleave="highlightTrash(false)" ondrop="deleteDraggedBlock(event)">
+                            <i class="fas fa-trash-alt"></i>
+                            <span>ลากบล็อกมาที่นี่เพื่อลบ</span>
+                        </div>
+
+                        <div class="mt-4">
+                            <button id="run-btn" onclick="executeBlocks()" class="pressable-btn w-full flex items-center justify-center gap-2 p-4 bg-red-800 hover:bg-red-900 dark:bg-red-100 dark:text-red-900 text-white rounded-2xl font-extrabold transition-all disabled:opacity-50 shadow-xl text-lg border-2 border-b-[6px] border-red-950 dark:border-red-300 hover:border-red-400 dark:hover:border-red-400">
+                                <i class="fas fa-play"></i> จำลองบนกระดาน 7x10
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7 flex flex-col gap-6">
+                    <div class="bg-white dark:bg-red-900/80 p-6 rounded-3xl shadow-xl border-2 border-red-100 dark:border-red-800 transition-colors flex-1 flex flex-col items-center justify-start min-h-[600px]">
+                        <div class="mb-4 w-full flex justify-between items-center">
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-4 w-4 relative"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span><span class="relative inline-flex rounded-full h-4 w-4 bg-red-500"></span></span>
+                                <h2 class="text-2xl font-extrabold text-red-800 dark:text-red-100">กระดานจำลอง 7x10 Grid</h2>
+                            </div>
+                            <button id="reset-btn" onclick="resetRobot()" class="pressable-btn text-sm flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 font-extrabold dark:bg-red-950 dark:text-red-300 transition-colors border-2 border-b-[4px] border-red-200 dark:border-red-800 shadow"><i class="fas fa-undo-alt"></i> รีเซ็ต</button>
+                        </div>
+                        <div id="grid-container" class="grid gap-1 border-8 border-red-100 dark:border-red-950 bg-red-50 dark:bg-red-950/50 rounded-2xl overflow-hidden w-full shadow-inner transition-colors p-2"></div>
+                    </div>
+                </div>
+                
+                <div class="lg:col-span-12 space-y-6 mt-2">
+                    <div class="bg-white dark:bg-red-900/80 p-6 rounded-3xl shadow-xl border-2 border-red-100 dark:border-red-800 transition-colors">
+                        <div class="flex flex-col md:flex-row items-center justify-between gap-4 mb-4 pb-4 border-b-2 border-red-50 dark:border-red-800">
+                            <h2 class="text-xl font-extrabold text-red-800 dark:text-red-100 flex items-center gap-3">
+                                <i class="fas fa-satellite-dish text-red-500 text-2xl"></i> หน้าปัดอ่านค่าระยะพื้น
+                            </h2>
+                            <div class="flex flex-wrap gap-2 justify-end">
+                                <button onclick="openSerialMonitor()" class="pressable-btn flex items-center gap-2 px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition-colors shadow-sm border-b-[3px] border-amber-700" title="ตรวจสอบข้อความที่วิ่งในสาย USB">
+                                    <i class="fas fa-terminal"></i> มอนิเตอร์ Serial
+                                </button>
+                                <button id="read-sensor-btn" onclick="requestSensorData()" class="pressable-btn flex items-center gap-2 px-4 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-950 dark:hover:bg-red-900 text-red-700 dark:text-red-200 text-sm font-bold rounded-xl transition-colors border-2 border-b-[4px] border-red-200 dark:border-red-800 disabled:opacity-50">
+                                    <i class="fas fa-sync-alt"></i> ดึงค่า 1 ครั้ง
+                                </button>
+                                <button id="auto-sensor-btn" onclick="toggleAutoSensor()" class="pressable-btn flex items-center gap-2 px-4 py-2 bg-red-50 hover:bg-red-100 dark:bg-red-950 dark:hover:bg-red-900 text-red-700 dark:text-red-200 text-sm font-bold rounded-xl transition-colors border-2 border-b-[4px] border-red-200 dark:border-red-800 disabled:opacity-50">
+                                    <i class="fas fa-clock"></i> อัปเดตอัตโนมัติ (1 วิ)
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div id="sensor-grid" class="grid grid-cols-3 gap-4 text-center max-w-2xl mx-auto">
+                            <div class="p-4 bg-red-50 dark:bg-red-950/50 border-2 border-red-100 dark:border-red-800 rounded-2xl shadow-inner">
+                                <div class="text-sm font-bold text-red-400 dark:text-red-500 mb-1">A1 (หน้าขวา)</div>
+                                <div id="val-a1" class="text-3xl font-mono font-extrabold text-red-600 dark:text-red-400">-</div>
+                            </div>
+                            <div class="p-4 bg-red-50 dark:bg-red-950/50 border-2 border-red-100 dark:border-red-800 rounded-2xl shadow-inner">
+                                <div class="text-sm font-bold text-red-400 dark:text-red-500 mb-1">A2 (หน้าซ้าย)</div>
+                                <div id="val-a2" class="text-3xl font-mono font-extrabold text-red-600 dark:text-red-400">-</div>
+                            </div>
+                            <div class="p-4 bg-red-50 dark:bg-red-950/50 border-2 border-red-100 dark:border-red-800 rounded-2xl shadow-inner">
+                                <div class="text-sm font-bold text-red-400 dark:text-red-500 mb-1">A3 (หลัง)</div>
+                                <div id="val-a3" class="text-3xl font-mono font-extrabold text-red-600 dark:text-red-400">-</div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <div id="param-settings-section" class="bg-white dark:bg-red-900/80 p-6 rounded-3xl shadow-xl border-2 border-red-100 dark:border-red-800 transition-colors">
+                        <div class="mb-6 pb-4 border-b-2 border-red-50 dark:border-red-800">
+                            <h2 class="text-2xl font-extrabold text-red-800 dark:text-red-100 flex items-center gap-3">
+                                <i class="fas fa-sliders-h text-red-500"></i> ตั้งค่าพารามิเตอร์เริ่มต้น <span class="text-sm font-medium text-red-400">(จะใช้เป็นค่าเริ่มต้นเมื่อลากบล็อกใหม่)</span>
+                            </h2>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-8 gap-3">
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">เดินหน้า (F:รอบ)</label><input type="number" id="param-F" value="120" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">ถอยหลัง (B:รอบ)</label><input type="number" id="param-B" value="120" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label id="lbl-param-L" class="text-[12px] text-red-500 dark:text-red-300 font-bold">หมุนซ้าย (L:รอบ)</label><input type="number" id="param-L" value="120" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label id="lbl-param-R" class="text-[12px] text-red-500 dark:text-red-300 font-bold">หมุนขวา (R:รอบ)</label><input type="number" id="param-R" value="120" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">ตีวงซ้าย (PL:รอบ)</label><input type="number" id="param-PL" value="80" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">ตีวงขวา (PR:รอบ)</label><input type="number" id="param-PR" value="80" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">สไลด์ซ้าย (SL:รอบ)</label><input type="number" id="param-SL" value="120" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">สไลด์ขวา (SR:รอบ)</label><input type="number" id="param-SR" value="120" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">เช็คตั้งลำ (CW)</label><input type="number" id="param-CW" value="100" step="1" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">เกณฑ์เซ็นเซอร์</label><input type="number" id="param-SENSOR" value="600" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-500 dark:text-red-300 font-bold">ตรรกะ</label><select id="param-LOGIC" class="px-2 py-2 text-xs font-bold rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"><option value="1" selected>&gt; มากกว่า</option><option value="0">&lt; น้อยกว่า</option></select></div>
+                            
+                            <div id="box-param-d1" class="flex flex-col gap-1"><label id="lbl-param-d1" class="text-[12px] text-red-500 dark:text-red-300 font-bold">วัตถุ 1 (°)</label><input type="number" id="param-D1" value="90" min="0" max="180" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            <div id="box-param-d2" class="flex flex-col gap-1"><label id="lbl-param-d2" class="text-[12px] text-red-500 dark:text-red-300 font-bold">วัตถุ 2 (°)</label><input type="number" id="param-D2" value="90" min="0" max="180" class="px-2.5 py-2 text-sm font-mono rounded-xl border-2 border-red-200 dark:border-red-700 outline-none"></div>
+                            
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-600 dark:text-red-400 font-extrabold" title="ลดค่าหากหุ่นเอียงขวา">ชดเชยซ้าย L</label><input type="number" id="param-ML" value="100" min="50" max="100" class="px-2.5 py-2 text-sm font-mono font-bold text-red-600 dark:text-red-400 rounded-xl border-2 border-red-400 dark:border-red-600 outline-none"></div>
+                            <div class="flex flex-col gap-1"><label class="text-[12px] text-red-600 dark:text-red-400 font-extrabold" title="ลดค่าหากหุ่นเอียงซ้าย">ชดเชยขวา R</label><input type="number" id="param-MR" value="98" min="50" max="100" class="px-2.5 py-2 text-sm font-mono font-bold text-red-600 dark:text-red-400 rounded-xl border-2 border-red-400 dark:border-red-600 outline-none"></div>
+                            <div class="flex flex-col gap-1 col-span-2 sm:col-span-1"><label class="text-[12px] text-red-700 dark:text-red-300 font-extrabold">ความเร็วเริ่ม (%)</label><input type="number" id="param-SPEED" value="60" min="10" max="100" class="px-2.5 py-2 text-sm font-mono font-bold text-red-700 dark:text-red-300 rounded-xl border-2 border-red-500 dark:border-red-500 outline-none"></div>
+                            <div class="flex flex-col gap-1 col-span-2 sm:col-span-1"><label class="text-[12px] text-red-700 dark:text-red-300 font-extrabold" title="เวลาหยุดพักระหว่างบล็อกคำสั่ง (มิลลิวินาที)">หน่วงเวลา (ms)</label><input type="number" id="param-DELAY" value="300" min="0" max="5000" step="50" class="px-2.5 py-2 text-sm font-mono font-bold text-red-700 dark:text-red-300 rounded-xl border-2 border-red-500 dark:border-red-500 outline-none"></div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div> 
+
+    <div id="serialMonitorModal" class="hidden fixed inset-0 bg-black/70 z-[10000] flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-slate-900 text-green-400 rounded-3xl w-full max-w-2xl h-[400px] flex flex-col shadow-2xl overflow-hidden border-4 border-slate-700 font-mono">
+            <div class="flex justify-between items-center px-5 py-3 bg-slate-800 border-b border-slate-700 text-white font-bold">
+                <span class="flex items-center gap-2"><i class="fas fa-terminal"></i> Serial Monitor (ประวัติข้อมูลที่ได้รับ)</span>
+                <div class="flex gap-2">
+                    <button onclick="clearMonitor()" class="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-xs rounded">ล้างจอ</button>
+                    <button onclick="closeSerialMonitor()" class="text-red-400 hover:text-red-300 w-8 h-8 rounded-full flex items-center justify-center"><i class="fas fa-times text-lg"></i></button>
+                </div>
+            </div>
+            <div id="monitorOutput" class="flex-1 p-4 overflow-y-auto text-xs space-y-1 select-text"></div>
+        </div>
+    </div>
+
+    <div id="firmwareModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white dark:bg-red-950 rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border-4 border-red-600">
+            <div class="flex justify-between items-center p-5 border-b-2 border-red-100 dark:border-red-900 bg-red-50 dark:bg-red-950">
+                <h2 id="firmware-title" class="text-2xl font-extrabold text-red-800 dark:text-red-200 flex items-center gap-3"><i class="fas fa-microchip"></i> Arduino Firmware Code (Dispenser V5.02)</h2>
+                <button onclick="closeFirmwareModal()" class="text-red-500 hover:text-red-700 w-10 h-10 rounded-full flex items-center justify-center"><i class="fas fa-times text-xl"></i></button>
+            </div>
+            <div class="p-5 flex-1 overflow-auto bg-red-50/50 dark:bg-red-950/80 text-left">
+                <pre><code id="firmwareCodeBlock" class="text-xs sm:text-sm font-mono text-red-900 dark:text-red-100 font-medium"></code></pre>
+            </div>
+            <div class="p-5 border-t-2 border-red-100 dark:border-red-900 bg-red-50 dark:bg-red-950 flex justify-end gap-4">
+                <button onclick="closeFirmwareModal()" class="pressable-btn px-6 py-3 rounded-xl font-extrabold text-red-700 dark:text-red-300 hover:bg-red-200">ปิดหน้าต่าง</button>
+                <button onclick="copyFirmware()" class="pressable-btn flex items-center gap-3 px-8 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-extrabold shadow-lg"><i class="fas fa-copy"></i> คัดลอกโค้ด</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentRobotMode = 'DISPENSER'; 
+
+        let activeTab = 'MAIN'; 
+        let subFunctionsList = ['ฟังก์ชันรอง1', 'ฟังก์ชันรอง2']; 
+        let activeSubFunc = subFunctionsList[0];
+        let workspaces = { 'MAIN': [] };
+        subFunctionsList.forEach(name => workspaces[name] = []);
+
+        // --- ข้อมูลโปรแกรมตัวอย่าง 69 บล็อก ---
+        const sampleProgramData = {
+          "mode": "DISPENSER",
+          "subFunctionsList": [
+            "ฟังก์ชันรอง1",
+            "ฟังก์ชันรอง2"
+          ],
+          "workspaces": {
+            "MAIN": [
+              { "id": "b_1785395535398", "type": "FORWARD", "params": { "val": "120", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785395536663", "type": "FORWARD", "params": { "val": "120", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785395538227", "type": "FORWARD", "params": { "val": "110", "speed": "40" }, "showNote": false, "note": "" },
+              { "id": "b_1785395541800", "type": "TURN_RIGHT", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785395546172", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785395617278", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785395619190", "type": "FORWARD", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785395621693", "type": "TURN_RIGHT", "params": { "val": "125", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785395624321", "type": "CHECK_WALL", "params": { "val": "100", "light": "600", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785395782521", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785395790157", "type": "SLIDE_RIGHT", "params": { "val": "130", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785395806259", "type": "CHECK_WALL", "params": { "val": "100", "light": "500", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785395880793", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785395883590", "type": "FORWARD", "params": { "val": "90", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785400610117", "type": "DISPENSE_PIN2", "params": { "angle": "120" }, "showNote": true, "note": "จุด1" },
+              { "id": "b_1785395899609", "type": "BACKWARD", "params": { "val": "90", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396120513", "type": "SLIDE_LEFT", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396130340", "type": "SLIDE_LEFT", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396135056", "type": "FORWARD", "params": { "val": "115", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396150572", "type": "TURN_RIGHT", "params": { "val": "125", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396221112", "type": "FORWARD", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396224489", "type": "DISPENSE_PIN2", "params": { "angle": "110" }, "showNote": true, "note": "จุด2" },
+              { "id": "b_1785396229848", "type": "BACKWARD", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396392348", "type": "TURN_RIGHT", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396397030", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785396400433", "type": "SLIDE_RIGHT", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396402885", "type": "SLIDE_RIGHT", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396408779", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785396513515", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396515179", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396529769", "type": "TURN_RIGHT", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396532811", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785396694903", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396696995", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396701582", "type": "TURN_RIGHT", "params": { "val": "125", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396703997", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396707717", "type": "SLIDE_RIGHT", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396710519", "type": "SLIDE_LEFT", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396717307", "type": "FORWARD", "params": { "val": "100", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396721796", "type": "DISPENSE_PIN2", "params": { "angle": "110" }, "showNote": true, "note": "จุด3" },
+              { "id": "b_1785396735210", "type": "BACKWARD", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396744718", "type": "TURN_RIGHT", "params": { "val": "125", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396747318", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785396907915", "type": "SLIDE_RIGHT", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785400703163", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785396909621", "type": "SLIDE_RIGHT", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396911542", "type": "FORWARD", "params": { "val": "100", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396919221", "type": "DISPENSE_PIN2", "params": { "angle": "120" }, "showNote": true, "note": "จ่าย4" },
+              { "id": "b_1785402038250", "type": "BACKWARD", "params": { "val": "90", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785400706823", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785396928819", "type": "SLIDE_LEFT", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785396936840", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785397171588", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397177978", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397185249", "type": "SLIDE_RIGHT", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397192769", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785397187542", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397194836", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397203911", "type": "BACKWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397206713", "type": "BACKWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397214573", "type": "CHECK_WALL", "params": { "val": "200", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785397526545", "type": "SLIDE_LEFT", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397529001", "type": "SLIDE_LEFT", "params": { "val": "110", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397846536", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785397532058", "type": "FORWARD", "params": { "val": "120", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785397533946", "type": "FORWARD", "params": { "val": "120", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785399131072", "type": "SLIDE_RIGHT", "params": { "val": "15", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397535738", "type": "FORWARD", "params": { "val": "120", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785397541200", "type": "FORWARD", "params": { "val": "120", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785397870023", "type": "SLIDE_RIGHT", "params": { "val": "115", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397899752", "type": "BACKWARD", "params": { "val": "110", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785404543047", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785397876310", "type": "SLIDE_RIGHT", "params": { "val": "115", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397909748", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785397919033", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397921401", "type": "FORWARD", "params": { "val": "105", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397927969", "type": "TURN_LEFT", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" },
+              { "id": "b_1785397932077", "type": "CHECK_WALL", "params": { "val": "100", "light": "550", "logic": "1" }, "showNote": false, "note": "" },
+              { "id": "b_1785397936617", "type": "FORWARD", "params": { "val": "120", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785397938487", "type": "FORWARD", "params": { "val": "120", "speed": "100" }, "showNote": false, "note": "" },
+              { "id": "b_1785399099587", "type": "FORWARD", "params": { "val": "120", "speed": "60" }, "showNote": false, "note": "" }
+            ],
+            "ฟังก์ชันรอง1": [],
+            "ฟังก์ชันรอง2": []
+          },
+          "params": {
+            "F": "120",
+            "B": "120",
+            "L": "120",
+            "R": "125",
+            "PL": "80",
+            "PR": "80",
+            "SL": "120",
+            "SR": "120",
+            "CW": "100",
+            "D1": "90",
+            "D2": "90",
+            "SENSOR": "550",
+            "LOGIC": "1",
+            "SPEED": "60",
+            "ML": "100",
+            "MR": "100",
+            "DELAY": "50"
+          }
+        };
+
+        function getActiveWorkspace() { return activeTab === 'MAIN' ? workspaces['MAIN'] : workspaces[activeSubFunc]; }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            const btnMain = document.getElementById('tab-btn-main');
+            const btnFunc = document.getElementById('tab-btn-func');
+            const selectorBar = document.getElementById('func-selector-bar');
+            const title = document.getElementById('workspace-title');
+            const callGroup = document.getElementById('toolbox-call-functions-group');
+            const desc = document.getElementById('empty-text-desc');
+
+            if (tab === 'MAIN') {
+                btnMain.className = "pressable-btn flex-1 py-3 px-4 rounded-2xl font-black text-sm sm:text-base transition-all bg-red-600 text-white shadow-md border-b-[4px] border-red-800 flex items-center justify-center gap-2";
+                btnFunc.className = "pressable-btn flex-1 py-3 px-4 rounded-2xl font-black text-sm sm:text-base transition-all bg-white dark:bg-red-950 text-gray-700 dark:text-red-200 hover:bg-red-50 border-2 border-red-200 dark:border-red-800 flex items-center justify-center gap-2";
+                selectorBar.classList.add('hidden');
+                callGroup.classList.remove('hidden');
+                title.innerHTML = `📋 พื้นที่: ฟังก์ชันหลัก (Main Function)`;
+                desc.innerText = "ลากคำสั่งมาเรียงสำหรับฟังก์ชันหลัก";
+            } else {
+                btnFunc.className = "pressable-btn flex-1 py-3 px-4 rounded-2xl font-black text-sm sm:text-base transition-all bg-rose-600 text-white shadow-md border-b-[4px] border-rose-800 flex items-center justify-center gap-2";
+                btnMain.className = "pressable-btn flex-1 py-3 px-4 rounded-2xl font-black text-sm sm:text-base transition-all bg-white dark:bg-red-950 text-gray-700 dark:text-red-200 hover:bg-red-50 border-2 border-red-200 dark:border-red-800 flex items-center justify-center gap-2";
+                selectorBar.classList.remove('hidden');
+                callGroup.classList.add('hidden'); 
+                updateSubFuncUI();
+            }
+            render();
+        }
+
+        function selectSubFunc(name) { activeSubFunc = name; updateSubFuncUI(); render(); }
+        function addNewSubFunction() { let name = prompt("ตั้งชื่อฟังก์ชันรองใหม่:", `ฟังก์ชัน_${subFunctionsList.length + 1}`); if (name && name.trim() !== "") { name = name.trim(); if (subFunctionsList.includes(name) || name === 'MAIN') { alert("ชื่อซ้ำ!"); return; } subFunctionsList.push(name); workspaces[name] = []; activeSubFunc = name; updateSubFuncUI(); render(); } }
+        function renameCurrentSubFunction() { let newName = prompt(`เปลี่ยนชื่อฟังก์ชัน "${activeSubFunc}":`, activeSubFunc); if (newName && newName.trim() !== "" && newName.trim() !== activeSubFunc) { newName = newName.trim(); if (subFunctionsList.includes(newName) || newName === 'MAIN') { alert("ชื่อซ้ำ"); return; } const oldName = activeSubFunc; workspaces[newName] = workspaces[oldName]; delete workspaces[oldName]; const idx = subFunctionsList.indexOf(oldName); if (idx !== -1) subFunctionsList[idx] = newName; workspaces['MAIN'].forEach(b => { if (b.params && b.params.target === oldName) b.params.target = newName; }); activeSubFunc = newName; updateSubFuncUI(); render(); } }
+        function deleteCurrentSubFunction() { if (subFunctionsList.length <= 1) { alert("ต้องมีอย่างน้อย 1 ฟังก์ชัน"); return; } if (confirm(`ลบฟังก์ชัน "${activeSubFunc}"?`)) { const deletedName = activeSubFunc; delete workspaces[deletedName]; subFunctionsList = subFunctionsList.filter(n => n !== deletedName); activeSubFunc = subFunctionsList[0]; workspaces['MAIN'] = workspaces['MAIN'].filter(b => !(b.params && b.params.target === deletedName)); updateSubFuncUI(); render(); } }
+
+        function updateSubFuncUI() {
+            const title = document.getElementById('workspace-title');
+            const desc = document.getElementById('empty-text-desc');
+            const listContainer = document.getElementById('sub-func-list-container');
+            listContainer.innerHTML = subFunctionsList.map(name => {
+                const isActive = (name === activeSubFunc);
+                const cls = isActive ? "bg-rose-600 text-white font-black shadow-md scale-105 border-b-[3px] border-rose-800" : "bg-white text-gray-700 font-bold hover:bg-rose-50 border-2 border-gray-200";
+                return `<button onclick="selectSubFunc('${name}')" class="px-3 py-1.5 rounded-xl text-xs transition-all ${cls}">${name}</button>`;
+            }).join('');
+            title.innerHTML = `🧩 ปรับแต่ง: ฟังก์ชันรอง [${activeSubFunc}]`;
+            desc.innerText = `ลากคำสั่งมาเรียงสำหรับชุดฟังก์ชัน "${activeSubFunc}"`;
+        }
+
+        function renderSubFuncOptions(currentValue) {
+            if (!subFunctionsList.includes(currentValue) && subFunctionsList.length > 0) currentValue = subFunctionsList[0];
+            return subFunctionsList.map(name => `<option value="${name}" ${name === currentValue ? 'selected' : ''}>${name}</option>`).join('');
+        }
+
+        function enterApp() { document.getElementById('authWrapper').classList.add('hidden-section'); document.getElementById('appWrapper').classList.remove('hidden-section'); updateFirmwareCode(); render(); }
+        function openFirmwareModal() { updateFirmwareCode(); document.getElementById('firmwareModal').classList.remove('hidden'); }
+        function closeFirmwareModal() { document.getElementById('firmwareModal').classList.add('hidden'); }
+        function openSerialMonitor() { document.getElementById('serialMonitorModal').classList.remove('hidden'); }
+        function closeSerialMonitor() { document.getElementById('serialMonitorModal').classList.add('hidden'); }
+        function clearMonitor() { document.getElementById('monitorOutput').innerHTML = ''; }
+        function copyFirmware() { navigator.clipboard.writeText(document.getElementById('firmwareCodeBlock').innerText).then(() => { alert("คัดลอกโค้ดเรียบร้อย!"); }); }
+
+        const htmlEl = document.documentElement; let isDarkMode = localStorage.getItem('theme') === 'dark'; if (isDarkMode) htmlEl.classList.add('dark');
+        function toggleTheme() { isDarkMode = !isDarkMode; if (isDarkMode) { htmlEl.classList.add('dark'); localStorage.setItem('theme', 'dark'); } else { htmlEl.classList.remove('dark'); localStorage.setItem('theme', 'light'); } updateThemeIcon(); render(); }
+        function updateThemeIcon() { document.getElementById('theme-toggle-btn').innerHTML = isDarkMode ? `<i class="fas fa-sun text-xl"></i>` : `<i class="fas fa-moon text-xl"></i>`; } updateThemeIcon();
+
+        const GRID_COLS = 7; const GRID_ROWS = 10; const DELAY_MS = 600; const DIRECTIONS = { UP: 0, RIGHT: 90, DOWN: 180, LEFT: 270 };
+        const initialSetup = { x: 3, y: GRID_ROWS - 1, dir: DIRECTIONS.UP }; let robotState = { ...initialSetup, offset: 0 };
+        let droppedObjects = []; let isExecuting = false; let currentStepId = null; let errorMsg = ""; let successMsg = "";
+        
+        let serialPort, serialWriter, isConnected = false;
+        let readBuffer = ""; let autoSensorInterval = null; let isAutoSensor = false;
+
+        const icons = { 
+            bot: `<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="4" height="18" rx="1" fill="#fca5a5"/><path d="M2 7h4 M2 12h4 M2 17h4"/><rect x="18" y="3" width="4" height="18" rx="1" fill="#fca5a5"/><path d="M18 7h4 M18 12h4 M18 17h4"/><path d="M 8.5 6 L 8.5 1 L 15.5 1 L 15.5 6 Z" fill="#fee2e2" stroke="#ef4444"/><rect x="10.5" y="2" width="3" height="2.5" rx="0.5" fill="#dc2626"/><rect x="6" y="6" width="12" height="13" rx="2" fill="white" stroke="#dc2626" stroke-width="2"/></svg>`
+        };
+
+        const renderMovementControls = (id, p, isDegree) => `<div class="flex items-center gap-1 ml-1"><input type="number" value="${p.val}" step="1" onchange="updateBlockParam('${id}', 'val', this.value)" class="w-16 px-1 py-1 text-center text-lg text-slate-800 bg-white/90 font-mono rounded outline-none font-extrabold border-2 border-white/50"> <span class="font-bold text-sm">${isDegree ? 'องศา' : 'รอบ'}</span></div><div class="flex items-center gap-1 ml-2 pl-3 border-l-2 border-white/30"><span class="font-bold text-sm">เร็ว:</span><input type="number" value="${p.speed || '60'}" min="10" max="100" step="1" onchange="updateBlockParam('${id}', 'speed', this.value)" class="w-14 px-1 py-1 text-center text-sm text-slate-800 bg-white/90 font-mono rounded outline-none font-bold border-2 border-white/50"> <span class="font-bold text-sm">%</span></div>`;
+
+        const blockDefinitions = {
+            'FORWARD': { text: 'เดินหน้า', colorClass: 'bg-blue-500 text-white border-blue-700', defaultParams: { val: '120', speed: '60' }, renderControls: (id, p) => renderMovementControls(id, p, false) },
+            'BACKWARD': { text: 'ถอยหลัง', colorClass: 'bg-orange-500 text-white border-orange-700', defaultParams: { val: '120', speed: '60' }, renderControls: (id, p) => renderMovementControls(id, p, false) },
+            'TURN_LEFT': { text: 'หมุนซ้าย', colorClass: 'bg-pink-500 text-white border-pink-700', defaultParams: { val: '120', speed: '60' }, renderControls: (id, p) => renderMovementControls(id, p, false) },
+            'TURN_RIGHT': { text: 'หมุนขวา', colorClass: 'bg-purple-500 text-white border-purple-700', defaultParams: { val: '120', speed: '60' }, renderControls: (id, p) => renderMovementControls(id, p, false) },
+            'PIVOT_LEFT': { text: 'ตีวงซ้าย', colorClass: 'bg-fuchsia-500 text-white border-fuchsia-700', defaultParams: { val: '80', speed: '60' }, renderControls: (id, p) => renderMovementControls(id, p, false) },
+            'PIVOT_RIGHT': { text: 'ตีวงขวา', colorClass: 'bg-violet-500 text-white border-violet-700', defaultParams: { val: '80', speed: '60' }, renderControls: (id, p) => renderMovementControls(id, p, false) },
+            'SLIDE_LEFT': { text: 'สไลด์ซ้าย', colorClass: 'bg-teal-500 text-white border-teal-700', defaultParams: { val: '120', speed: '60' }, renderControls: (id, p) => renderMovementControls(id, p, false) },
+            'SLIDE_RIGHT': { text: 'สไลด์ขวา', colorClass: 'bg-emerald-500 text-white border-emerald-700', defaultParams: { val: '120', speed: '60' }, renderControls: (id, p) => renderMovementControls(id, p, false) },
+            'CHECK_WALL': { 
+                text: 'เช็คตั้งลำ', 
+                colorClass: 'bg-amber-500 text-white border-amber-700', 
+                defaultParams: { val: '100', light: '600', logic: '1' }, 
+                renderControls: (id, p) => `<div class="flex flex-col gap-1 ml-1"><div class="flex items-center gap-1"><span class="text-xs">ชนที่:</span><input type="number" value="${p.val}" step="1" onchange="updateBlockParam('${id}', 'val', this.value)" class="w-14 px-1 py-0.5 text-center text-sm font-bold text-slate-800 bg-white/90 rounded border"> <span class="text-xs">รอบ</span></div><div class="flex items-center gap-1"><span class="text-xs">ค่าแสง:</span><input type="number" value="${p.light || '600'}" step="1" onchange="updateBlockParam('${id}', 'light', this.value)" class="w-14 px-1 py-0.5 text-center text-sm font-bold text-slate-800 bg-white/90 rounded border"></div></div>` 
+            },
+            'DISPENSE_PIN2': { text: 'จ่ายวัตถุ 1 (Pin 2)', colorClass: 'bg-indigo-500 text-white border-indigo-700', defaultParams: { angle: '90' }, renderControls: (id, p) => `<div class="flex items-center gap-1 ml-1"><input type="number" value="${p.angle || '90'}" min="0" max="180" onchange="updateBlockParam('${id}', 'angle', this.value)" class="w-14 px-1 py-1 text-center text-lg text-slate-800 bg-white/90 font-mono rounded outline-none font-extrabold border-2 border-white/50"> <span class="font-bold text-sm">°</span></div>` },
+            'DISPENSE_PIN3': { text: 'จ่ายวัตถุ 2 (Pin 3)', colorClass: 'bg-sky-500 text-white border-sky-700', defaultParams: { angle: '90' }, renderControls: (id, p) => `<div class="flex items-center gap-1 ml-1"><input type="number" value="${p.angle || '90'}" min="0" max="180" onchange="updateBlockParam('${id}', 'angle', this.value)" class="w-14 px-1 py-1 text-center text-lg text-slate-800 bg-white/90 font-mono rounded outline-none font-extrabold border-2 border-white/50"> <span class="font-bold text-sm">°</span></div>` },
+            'CALL_SUB': { 
+                text: '⚡ เรียกฟังก์ชัน', 
+                colorClass: 'bg-rose-600 text-white border-rose-800', 
+                defaultParams: { target: 'ฟังก์ชันรอง1' }, 
+                renderControls: (id, p) => `<div class="flex items-center gap-1 ml-1 bg-black/20 px-2.5 py-1 rounded-lg"><span class="text-xs font-bold">รันคำสั่งจาก:</span><select onchange="updateBlockParam('${id}', 'target', this.value)" class="px-2 py-0.5 text-xs font-extrabold text-slate-800 bg-white rounded border outline-none">${renderSubFuncOptions(p.target)}</select></div>` 
+            }
+        };
+
+        function updateBlockParam(id, key, value) { const block = getActiveWorkspace().find(b => b.id === id); if (block) block.params[key] = value; }
+        function removeBlock(id) { const currentList = getActiveWorkspace(); const index = currentList.findIndex(b => b.id === id); if (index !== -1) { currentList.splice(index, 1); render(); } }
+        function clearBlocks() { if (confirm("ล้างคำสั่งทั้งหมดในหน้านี้?")) { getActiveWorkspace().length = 0; render(); } }
+        function resetRobot() { robotState = { ...initialSetup, offset: 0 }; droppedObjects = []; currentStepId = null; errorMsg = ""; successMsg = ""; isExecuting = false; render(); }
+
+        function addBlock(cmdType) {
+            if (isExecuting) return;
+            if (activeTab === 'FUNC' && cmdType === 'CALL_SUB') { alert("⚠️ ไม่สามารถเรียกฟังก์ชันซ้อนกันในหน้าฟังก์ชันย่อยได้"); return; }
+            const currentList = getActiveWorkspace(); const id = 'b_' + Date.now(); 
+            let params = { ...blockDefinitions[cmdType].defaultParams };
+            if (params.target && subFunctionsList.length > 0) params.target = subFunctionsList[0];
+            if (['FORWARD', 'BACKWARD', 'TURN_LEFT', 'TURN_RIGHT', 'PIVOT_LEFT', 'PIVOT_RIGHT', 'SLIDE_LEFT', 'SLIDE_RIGHT'].includes(cmdType)) params.speed = document.getElementById('param-SPEED').value;
+            if (cmdType === 'FORWARD') params.val = document.getElementById('param-F').value; if (cmdType === 'BACKWARD') params.val = document.getElementById('param-B').value; if (cmdType === 'TURN_LEFT') params.val = document.getElementById('param-L').value; if (cmdType === 'TURN_RIGHT') params.val = document.getElementById('param-R').value; if (cmdType === 'PIVOT_LEFT') params.val = document.getElementById('param-PL').value; if (cmdType === 'PIVOT_RIGHT') params.val = document.getElementById('param-PR').value; if (cmdType === 'SLIDE_LEFT') params.val = document.getElementById('param-SL').value; if (cmdType === 'SLIDE_RIGHT') params.val = document.getElementById('param-SR').value; if (cmdType === 'DISPENSE_PIN2') params.angle = document.getElementById('param-D1').value; if (cmdType === 'DISPENSE_PIN3') params.angle = document.getElementById('param-D2').value; if (cmdType === 'CHECK_WALL') { params.val = document.getElementById('param-CW').value; params.light = document.getElementById('param-SENSOR').value; params.logic = document.getElementById('param-LOGIC').value; }
+            currentList.push({ id, type: cmdType, params, showNote: false, note: "" }); render();
+            setTimeout(() => { const container = document.getElementById('workspace-container'); container.scrollTop = container.scrollHeight; }, 50);
+        }
+
+        // --- เพิ่มฟังก์ชันโหลดโปรแกรมตัวอย่าง ---
+        function loadSampleProgram() {
+            if (confirm("ต้องการโหลดโปรแกรมตัวอย่าง 69 บล็อกหรือไม่?\n(คำสั่งปัจจุบันของคุณจะถูกลบและเขียนทับทั้งหมด)")) {
+                try {
+                    // ทำการ Clone ข้อมูลเพื่อป้องกันการเชื่อมโยง Reference
+                    const loadedData = JSON.parse(JSON.stringify(sampleProgramData));
+                    if (loadedData.subFunctionsList) { subFunctionsList = loadedData.subFunctionsList; activeSubFunc = subFunctionsList[0] || 'ฟังก์ชันรอง1'; }
+                    if (loadedData.workspaces) { workspaces = loadedData.workspaces; } 
+                    if (loadedData.params) {
+                        ['F','B','L','R','PL','PR','SL','SR','CW','D1','D2','SENSOR','LOGIC','SPEED','ML','MR','DELAY'].forEach(p => { 
+                            if(loadedData.params[p] && document.getElementById('param-' + p)) document.getElementById('param-' + p).value = loadedData.params[p]; 
+                        });
+                    }
+                    updateSubFuncUI(); 
+                    render(); 
+                    resetRobot();
+                    alert("✅ โหลดโปรแกรมตัวอย่างเรียบร้อยแล้ว!");
+                } catch (err) { 
+                    alert("❌ เกิดข้อผิดพลาดในการโหลดโปรแกรมตัวอย่าง"); 
+                }
+            }
+        }
+
+        function saveFile() {
+            const dataToSave = { mode: currentRobotMode, subFunctionsList: subFunctionsList, workspaces: workspaces, params: { F: document.getElementById('param-F').value, B: document.getElementById('param-B').value, L: document.getElementById('param-L').value, R: document.getElementById('param-R').value, PL: document.getElementById('param-PL').value, PR: document.getElementById('param-PR').value, SL: document.getElementById('param-SL').value, SR: document.getElementById('param-SR').value, CW: document.getElementById('param-CW').value, D1: document.getElementById('param-D1').value, D2: document.getElementById('param-D2').value, SENSOR: document.getElementById('param-SENSOR').value, LOGIC: document.getElementById('param-LOGIC').value, SPEED: document.getElementById('param-SPEED').value, ML: document.getElementById('param-ML').value, MR: document.getElementById('param-MR').value, DELAY: document.getElementById('param-DELAY').value } };
+            const blob = new Blob([JSON.stringify(dataToSave, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `robot_dispenser_workspace.json`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+        }
+
+        function loadFile(event) {
+            const file = event.target.files[0]; if (!file) return; const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const loadedData = JSON.parse(e.target.result);
+                    if (loadedData.subFunctionsList) { subFunctionsList = loadedData.subFunctionsList; activeSubFunc = subFunctionsList[0] || 'ฟังก์ชันรอง1'; }
+                    if (loadedData.workspaces) { workspaces = loadedData.workspaces; } else if (loadedData.blocks) { workspaces['MAIN'] = loadedData.blocks; }
+                    if (loadedData.params) ['F','B','L','R','PL','PR','SL','SR','CW','D1','D2','SENSOR','LOGIC','SPEED','ML','MR','DELAY'].forEach(p => { if(loadedData.params[p] && document.getElementById('param-' + p)) document.getElementById('param-' + p).value = loadedData.params[p]; });
+                    updateSubFuncUI(); render(); resetRobot();
+                } catch (err) { alert("ไฟล์ที่เลือกไม่ถูกต้อง"); }
+            }; reader.readAsText(file); event.target.value = ''; 
+        }
+
+        function handleToolboxDragStart(e, type) { if (isExecuting) { e.preventDefault(); return; } e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', 'new:' + type); }
+        function handleDragStart(e, id) { if (isExecuting) { e.preventDefault(); return; } e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); setTimeout(() => document.getElementById(id).style.opacity = '0.4', 0); }
+        function handleDragEnd(e, id) { removeIndicator(); const el = document.getElementById(id); if (el) el.style.opacity = '1'; }
+        function removeIndicator() { const ind = document.getElementById('drop-indicator'); if (ind) ind.remove(); highlightTrash(false); }
+        function allowDrop(e) { e.preventDefault(); }
+        
+        function handleWorkspaceDragOver(e) {
+            e.preventDefault(); if (isExecuting) return; const list = document.getElementById('block-list'); const els = Array.from(list.querySelectorAll('.robot-block-wrapper')); const dropY = e.clientY; let indicator = document.getElementById('drop-indicator');
+            if (!indicator) { indicator = document.createElement('div'); indicator.id = 'drop-indicator'; indicator.className = 'h-3 bg-red-300 dark:bg-red-700 rounded-full my-1 transition-all border-2 border-red-400 z-50 pointer-events-none relative'; }
+            let insertBeforeEl = null; for (let i = 0; i < els.length; i++) { const rect = els[i].getBoundingClientRect(); if (dropY < rect.top + (rect.height / 2)) { insertBeforeEl = els[i]; break; } }
+            if (insertBeforeEl) list.insertBefore(indicator, insertBeforeEl); else list.appendChild(indicator);
+        }
+        
+        function handleWorkspaceDrop(e) {
+            e.preventDefault(); removeIndicator(); const data = e.dataTransfer.getData('text/plain'); if (!data) return;
+            const list = document.getElementById('block-list'); const blockNodes = Array.from(list.children).filter(n => n.id !== 'drop-indicator' && n.classList.contains('robot-block-wrapper')); const dropY = e.clientY; 
+            let currentList = getActiveWorkspace(); let tIdx = currentList.length;
+            for (let i = 0; i < blockNodes.length; i++) { const rect = blockNodes[i].getBoundingClientRect(); if (dropY < rect.top + (rect.height / 2)) { tIdx = i; break; } }
+            
+            if (data.startsWith('new:')) {
+                const cmdType = data.split(':')[1]; 
+                if (activeTab === 'FUNC' && cmdType === 'CALL_SUB') { alert("⚠️ ไม่สามารถเรียกฟังก์ชันซ้อนกันในหน้าฟังก์ชันย่อยได้"); return; }
+                const id = 'b_' + Date.now(); let params = { ...blockDefinitions[cmdType].defaultParams };
+                if (params.target && subFunctionsList.length > 0) params.target = subFunctionsList[0];
+                if (['FORWARD', 'BACKWARD', 'TURN_LEFT', 'TURN_RIGHT', 'PIVOT_LEFT', 'PIVOT_RIGHT', 'SLIDE_LEFT', 'SLIDE_RIGHT'].includes(cmdType)) params.speed = document.getElementById('param-SPEED').value;
+                if (cmdType === 'FORWARD') params.val = document.getElementById('param-F').value; if (cmdType === 'BACKWARD') params.val = document.getElementById('param-B').value; if (cmdType === 'TURN_LEFT') params.val = document.getElementById('param-L').value; if (cmdType === 'TURN_RIGHT') params.val = document.getElementById('param-R').value; if (cmdType === 'PIVOT_LEFT') params.val = document.getElementById('param-PL').value; if (cmdType === 'PIVOT_RIGHT') params.val = document.getElementById('param-PR').value; if (cmdType === 'SLIDE_LEFT') params.val = document.getElementById('param-SL').value; if (cmdType === 'SLIDE_RIGHT') params.val = document.getElementById('param-SR').value; if (cmdType === 'DISPENSE_PIN2') params.angle = document.getElementById('param-D1').value; if (cmdType === 'DISPENSE_PIN3') params.angle = document.getElementById('param-D2').value; if (cmdType === 'CHECK_WALL') { params.val = document.getElementById('param-CW').value; params.light = document.getElementById('param-SENSOR').value; params.logic = document.getElementById('param-LOGIC').value; }
+                currentList.splice(tIdx, 0, { id, type: cmdType, params, showNote: false, note: "" }); render(); 
+            } else { 
+                const sIdx = currentList.findIndex(b => b.id === data); 
+                if (sIdx !== -1) { const [b] = currentList.splice(sIdx, 1); const finalIdx = sIdx < tIdx ? tIdx - 1 : tIdx; currentList.splice(finalIdx, 0, b); render(); } 
+            }
+        }
+
+        function highlightTrash(h) { const t = document.getElementById('trash-bin'); h ? t.classList.add('bg-red-100') : t.classList.remove('bg-red-100'); }
+        function deleteDraggedBlock(e) { e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (id && !id.startsWith('new:')) removeBlock(id); highlightTrash(false); }
+        function toggleNote(id) { const b = getActiveWorkspace().find(b => b.id === id); if (b) { b.showNote = !b.showNote; render(); } }
+        function updateBlockNote(id, val) { const b = getActiveWorkspace().find(b => b.id === id); if (b) b.note = val; }
+
+        async function connectArduino() {
+            if (!("serial" in navigator)) return alert("เบราว์เซอร์ไม่รองรับ Web Serial");
+            try { serialPort = await navigator.serial.requestPort(); await serialPort.open({ baudRate: 115200 }); serialWriter = serialPort.writable.getWriter(); isConnected = true; render(); readSerialLoop(); } 
+            catch (error) { alert("ไม่สามารถเชื่อมต่อได้ (อาจเปิด Arduino IDE ค้างอยู่)"); }
+        }
+
+        async function readSerialLoop() {
+            const decoder = new TextDecoder();
+            while (serialPort && serialPort.readable && isConnected) {
+                const reader = serialPort.readable.getReader();
+                try {
+                    while (true) {
+                        const { value, done } = await reader.read(); if (done) break;
+                        if (value) {
+                            readBuffer += decoder.decode(value, {stream: true}); let lines = readBuffer.split('\n'); readBuffer = lines.pop(); 
+                            for (let line of lines) {
+                                let text = line.trim();
+                                if (text.length > 0) {
+                                    const out = document.getElementById('monitorOutput'); out.innerHTML += `<div>[${new Date().toLocaleTimeString()}] <span class="text-white">${text}</span></div>`; out.scrollTop = out.scrollHeight;
+                                    if (text.startsWith("SENS:")) {
+                                        const vals = text.substring(5).split(',');
+                                        if (vals.length >= 3) {
+                                            document.getElementById('val-a1').innerText = vals[0]; 
+                                            document.getElementById('val-a2').innerText = vals[1]; 
+                                            document.getElementById('val-a3').innerText = vals[2];
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (e) {} finally { reader.releaseLock(); }
+            }
+        }
+
+        async function requestSensorData() { if (!isConnected || !serialWriter || isExecuting) return; try { await serialWriter.write(new TextEncoder().encode("?SENS\n")); } catch (e) { } }
+        function toggleAutoSensor() { isAutoSensor = !isAutoSensor; const btn = document.getElementById('auto-sensor-btn'); if (isAutoSensor) { btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> หยุดอัปเดต`; requestSensorData(); autoSensorInterval = setInterval(requestSensorData, 1000); } else { btn.innerHTML = `<i class="fas fa-clock"></i> อัปเดตอัตโนมัติ (1 วิ)`; clearInterval(autoSensorInterval); } }
+
+        function render() {
+            const gridEl = document.getElementById('grid-container'); gridEl.style.gridTemplateColumns = `repeat(${GRID_COLS}, minmax(0, 1fr))`; gridEl.innerHTML = '';
+            for (let row = 0; row < GRID_ROWS; row++) {
+                for (let col = 0; col < GRID_COLS; col++) {
+                    const cell = document.createElement('div'); cell.className = 'aspect-square border border-red-200 dark:border-red-900/50 bg-white dark:bg-red-900/20 flex items-center justify-center relative';
+                    if (col === initialSetup.x && row === initialSetup.y) { const startLabel = document.createElement('span'); startLabel.className = 'absolute bottom-1 text-xs font-extrabold text-red-600 bg-red-100 px-1 rounded z-0'; startLabel.innerText = 'START'; cell.appendChild(startLabel); }
+                    droppedObjects.filter(obj => obj.x === col && obj.y === row).forEach(obj => { 
+                        const objEl = document.createElement('div'); objEl.className = 'absolute z-0 flex items-center justify-center';
+                        objEl.className = 'absolute w-1/3 h-1/3 bg-red-800 rounded-md shadow z-0 animate-pulse';
+                        cell.appendChild(objEl); 
+                    });
+                    if (robotState.x === col && robotState.y === row) { const bot = document.createElement('div'); bot.className = 'absolute w-[85%] h-[85%] transition-all duration-300 z-10 flex items-center justify-center'; bot.style.transform = `rotate(${robotState.dir}deg)${robotState.offset ? ` translateY(${robotState.offset}%)` : ''}`; bot.innerHTML = icons.bot; cell.appendChild(bot); }
+                    gridEl.appendChild(cell);
+                }
+            }
+
+            const si = document.getElementById('status-indicator'); const st = document.getElementById('connection-status'); const cb = document.getElementById('connect-btn');
+            if (isConnected) { si.className = 'w-3 h-3 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]'; st.innerText = 'เชื่อมต่อแล้ว'; st.className = 'text-xs font-bold text-emerald-600'; cb.disabled = true; cb.classList.replace('bg-red-800', 'bg-emerald-600'); cb.classList.replace('border-red-950', 'border-emerald-800'); } 
+            else { si.className = 'w-3 h-3 rounded-full bg-red-300 dark:bg-red-600'; st.innerText = 'ยังไม่เชื่อมต่อ'; st.className = 'text-xs font-bold text-red-500 dark:text-red-400'; cb.disabled = false; cb.classList.replace('bg-emerald-600', 'bg-red-800'); cb.classList.replace('border-emerald-800', 'border-red-950'); }
+
+            const list = document.getElementById('block-list'); const msg = document.getElementById('empty-workspace-msg');
+            const currentList = getActiveWorkspace();
+
+            if (currentList.length === 0) { list.innerHTML = ''; msg.classList.remove('opacity-0'); } 
+            else {
+                msg.classList.add('opacity-0');
+                list.innerHTML = currentList.map((b, i) => {
+                    const def = blockDefinitions[b.type]; const activeClass = currentStepId === b.id ? 'ring-4 ring-red-400 scale-[1.02] shadow-xl z-20 animate-pulse' : 'hover:brightness-110';
+                    return `<div class="robot-block-wrapper" data-id="${b.id}"><div id="${b.id}" draggable="true" ondragstart="handleDragStart(event, '${b.id}')" ondragend="handleDragEnd(event, '${b.id}')" class="robot-block pressable-btn ${def.colorClass} ${activeClass} border-2 border-black/10 border-l-[8px] py-3 px-3 flex flex-wrap items-center gap-2 select-none"><span class="font-mono text-lg font-extrabold bg-black/20 text-white px-2.5 py-0.5 rounded-full min-w-[28px] text-center shadow-inner">${i + 1}</span><span class="font-extrabold text-lg select-none drop-shadow-sm min-w-[80px]">${def.text}</span><div class="flex-1 flex flex-wrap items-center gap-2">${def.renderControls(b.id, b.params)}</div><div class="ml-auto flex items-center gap-1"><button onclick="toggleNote('${b.id}')" class="text-white/80 hover:text-white hover:bg-black/30 w-8 h-8 flex justify-center items-center rounded-xl transition-colors"><i class="fas ${b.showNote ? 'fa-comment' : 'fa-comment-dots'}"></i></button>${!isExecuting ? `<button onclick="removeBlock('${b.id}')" class="text-white/80 hover:text-white hover:bg-black/30 w-8 h-8 flex justify-center items-center rounded-xl transition-colors"><i class="fas fa-times"></i></button>` : ''}</div>${b.showNote ? `<div class="w-full mt-2 pt-2 border-t border-white/30 flex items-center gap-2"><i class="fas fa-pen text-white/70 text-sm ml-1"></i><input type="text" value="${b.note || ''}" onchange="updateBlockNote('${b.id}', this.value)" placeholder="พิมพ์คำอธิบายที่นี่..." class="flex-1 px-2 py-1 text-sm text-slate-800 bg-white/90 rounded-lg outline-none border-2 border-white/50 font-medium"></div>` : ''}</div></div>`;
+                }).join('');
+            }
+
+            // เพิ่ม load-sample-btn เข้าไปให้ถูกระงับระหว่างบอททำงาน
+            ['reset-btn', 'clear-btn', 'load-btn', 'save-btn', 'load-sample-btn', 'tab-btn-main', 'tab-btn-func'].forEach(id => document.getElementById(id).disabled = isExecuting);
+            document.querySelectorAll('#block-list input, #block-list select, #func-selector-bar button').forEach(el => el.disabled = isExecuting);
+            document.querySelectorAll('#param-F, #param-B, #param-L, #param-R, #param-PL, #param-PR, #param-SL, #param-SR, #param-CW, #param-D1, #param-D2, #param-SENSOR, #param-LOGIC, #param-SPEED, #param-ML, #param-MR, #param-DELAY').forEach(el => el.disabled = isExecuting);
+            
+            const run = document.getElementById('run-btn'); run.disabled = isExecuting || currentList.length === 0; run.innerHTML = isExecuting ? `<i class="fas fa-spinner fa-spin"></i> ประมวลผล...` : `<i class="fas fa-play"></i> จำลองบนกระดาน 7x10`;
+            document.getElementById('send-btn').disabled = isExecuting || workspaces['MAIN'].length === 0 || !isConnected;
+        }
+
+        const sleep = ms => new Promise(res => setTimeout(res, ms));
+
+        function getExpandedBlocks(sourceList) {
+            let expanded = [];
+            for (let b of sourceList) {
+                if (b.type === 'CALL_SUB') {
+                    if (workspaces[b.params.target]) expanded.push(...getExpandedBlocks(workspaces[b.params.target]));
+                } else expanded.push(b);
+            }
+            return expanded;
+        }
+
+        async function executeBlocks() {
+            let targetList = getActiveWorkspace(); if (targetList.length === 0 || isExecuting) return;
+            let executionQueue = (activeTab === 'MAIN') ? getExpandedBlocks(targetList) : targetList;
+            if (isAutoSensor) toggleAutoSensor(); isExecuting = true; currentStepId = null; droppedObjects = []; render();
+            
+            for (let i = 0; i < executionQueue.length; i++) {
+                const b = executionQueue[i]; currentStepId = b.id; render(); 
+
+                let { x, y, dir } = robotState;
+                if (b.type === 'FORWARD') { if (dir === 0) y--; else if (dir === 90) x++; else if (dir === 180) y++; else x--; } else if (b.type === 'BACKWARD') { if (dir === 0) y++; else if (dir === 90) x--; else if (dir === 180) y--; else x++; } else if (b.type === 'TURN_LEFT' || b.type === 'PIVOT_LEFT') dir = (dir - 90 + 360) % 360; else if (b.type === 'TURN_RIGHT' || b.type === 'PIVOT_RIGHT') dir = (dir + 90) % 360; else if (b.type === 'SLIDE_LEFT') { if (dir === 0) x--; else if (dir === 90) y--; else if (dir === 180) x++; else y++; } else if (b.type === 'SLIDE_RIGHT') { if (dir === 0) x++; else if (dir === 90) y++; else if (dir === 180) x--; else y--; } else if (b.type === 'DISPENSE_PIN2' || b.type === 'DISPENSE_PIN3') droppedObjects.push({ x, y, dir, type: b.type }); else if (b.type === 'CHECK_WALL') { robotState.offset = 40; render(); await sleep(DELAY_MS); robotState.offset = 0; }
+                if (x < 0 || x >= GRID_COLS || y < 0 || y >= GRID_ROWS) { alert("ระวัง! หุ่นยนต์ชนขอบพื้นที่"); break; }
+                robotState = { x, y, dir, offset: 0 }; render(); await sleep(DELAY_MS);
+            }
+            currentStepId = null; isExecuting = false; render();
+        }
+
+        async function sendBlocksToRobot() {
+            if (workspaces['MAIN'].length === 0 || isExecuting || !isConnected || !serialWriter) return;
+            if (isAutoSensor) toggleAutoSensor(); isExecuting = true; currentStepId = null; droppedObjects = []; render();
+            
+            let finalCommands = getExpandedBlocks(workspaces['MAIN']);
+            const enc = new TextEncoder();
+            try {
+                // --- เพิ่มการบังคับส่งสัญญาณเคลียร์ (CLR) ---
+                await serialWriter.write(enc.encode("CLR\n"));
+                await sleep(200); 
+                
+                const speedVal = document.getElementById('param-SPEED').value || 60; 
+                const mlVal = document.getElementById('param-ML').value || 100; 
+                const mrVal = document.getElementById('param-MR').value || 98;
+                const delayVal = document.getElementById('param-DELAY').value || 300;
+                
+                await serialWriter.write(enc.encode(`SP${speedVal}\n`)); await sleep(150); 
+                await serialWriter.write(enc.encode(`ML${mlVal}\n`)); await sleep(150); 
+                await serialWriter.write(enc.encode(`MR${mrVal}\n`)); await sleep(150);
+                await serialWriter.write(enc.encode(`DL${delayVal}\n`)); await sleep(150); // ส่งค่า Delay
+                
+                for (let i = 0; i < finalCommands.length; i++) {
+                    const b = finalCommands[i]; currentStepId = b.id; let cmd = ''; const p = b.params;
+                    if (b.type === 'FORWARD') cmd = `F${p.val},${p.speed || 60}\n`; else if (b.type === 'BACKWARD') cmd = `B${p.val},${p.speed || 60}\n`; else if (b.type === 'TURN_LEFT') cmd = `L${p.val},${p.speed || 60}\n`; else if (b.type === 'TURN_RIGHT') cmd = `R${p.val},${p.speed || 60}\n`; else if (b.type === 'PIVOT_LEFT') cmd = `PL${p.val},${p.speed || 60}\n`; else if (b.type === 'PIVOT_RIGHT') cmd = `PR${p.val},${p.speed || 60}\n`; else if (b.type === 'SLIDE_LEFT') cmd = `SL${p.val},${p.speed || 60}\n`; else if (b.type === 'SLIDE_RIGHT') cmd = `SR${p.val},${p.speed || 60}\n`; else if (b.type === 'CHECK_WALL') cmd = `CW${p.val},${p.light || 600},${p.logic !== undefined ? p.logic : 1}\n`; 
+                    else if (b.type === 'DISPENSE_PIN2') { cmd = `D1:${p.angle || 90}\n`; droppedObjects.push({ x: robotState.x, y: robotState.y, dir: robotState.dir, type: b.type }); } 
+                    else if (b.type === 'DISPENSE_PIN3') { cmd = `D2:${p.angle || 90}\n`; droppedObjects.push({ x: robotState.x, y: robotState.y, dir: robotState.dir, type: b.type }); }
+                    
+                    if (!['DISPENSE_PIN2', 'DISPENSE_PIN3', 'CHECK_WALL'].includes(b.type)) {
+                        let { x, y, dir } = robotState;
+                        if (b.type === 'FORWARD') { if (dir === 0) y--; else if (dir === 90) x++; else if (dir === 180) y++; else x--; } else if (b.type === 'BACKWARD') { if (dir === 0) y++; else if (dir === 90) x--; else if (dir === 180) y--; else x++; } else if (b.type === 'TURN_LEFT' || b.type === 'PIVOT_LEFT') dir = (dir - 90 + 360) % 360; else if (b.type === 'TURN_RIGHT' || b.type === 'PIVOT_RIGHT') dir = (dir + 90) % 360; else if (b.type === 'SLIDE_LEFT') { if (dir === 0) x--; else if (dir === 90) y--; else if (dir === 180) x++; else y++; } else if (b.type === 'SLIDE_RIGHT') { if (dir === 0) x++; else if (dir === 90) y++; else if (dir === 180) x--; else y--; }
+                        robotState = { x, y, dir, offset: 0 };
+                    }
+                    render(); await serialWriter.write(enc.encode(cmd)); 
+                    await sleep(150);
+                }
+            } catch (error) { isConnected = false; } finally { currentStepId = null; isExecuting = false; render(); }
+        }
+
+        function updateFirmwareCode() {
+            const codeEl = document.getElementById('firmwareCodeBlock');
+            codeEl.innerText = `#include <EEPROM.h>
+#include <Servo.h>
+
+const int BUZZER_PIN = 13; const int START_BTN = A0;  
+const int SERVO_PIN1 = 2;  const int SERVO_PIN2 = 3; 
+const int SENSOR_R1 = A1; const int SENSOR_L1 = A2; const int SENSOR_R2 = A3; 
+const int M1_IN1 = 8; const int M1_IN2 = 9; const int M2_IN1 = 10; const int M2_IN2 = 11;
+const int M3_IN1 = 4; const int M3_IN2 = 5; const int M4_IN1 = 6;  const int M4_IN2 = 7;
+
+int defaultSpeed = 60; int motorLeftRatio = 100; int motorRightRatio = 98; int commandDelay = 300;
+
+// บีบอัดหน่วยความจำเพื่อให้เก็บคำสั่งได้ถึง 120 คำสั่ง (เดิม 70)
+struct Command { uint8_t act; int16_t value; int16_t extra1; int16_t extra2; };
+struct RobotSettings { uint8_t magic; int speed; int ml; int mr; int cmdDelay; };
+
+const int MAX_CMDS = 120; // เพิ่มความจุสูงสุด
+Command cmdQueue[MAX_CMDS]; uint8_t cmdCount = 0;
+unsigned long lastReceiveTime = 0; const unsigned long FINISH_TRANSFER_TIMEOUT = 1000; bool isReceivingBatch = false; 
+Servo servo1; Servo servo2;
+
+int currentButtonState = LOW;
+int lastButtonState = LOW;
+
+void saveSettingsToEEPROM() {
+  RobotSettings settings = {0xAB, defaultSpeed, motorLeftRatio, motorRightRatio, commandDelay}; 
+  EEPROM.put(1000, settings); // ย้ายไปเก็บที่ 1000 เพื่อหลีกเลี่ยงการชนกับคำสั่ง
+}
+
+void setup() {
+  Serial.begin(115200); Serial.setTimeout(50);
+  pinMode(BUZZER_PIN, OUTPUT); pinMode(START_BTN, INPUT); 
+  pinMode(SENSOR_R1, INPUT); pinMode(SENSOR_L1, INPUT); pinMode(SENSOR_R2, INPUT);
+  
+  for(int i = 4; i <= 11; i++) pinMode(i, OUTPUT);
+  servo1.attach(SERVO_PIN1); servo2.attach(SERVO_PIN2); servo1.write(45); servo2.write(45); 
+
+  RobotSettings settings; EEPROM.get(1000, settings);
+  if (settings.magic == 0xAB) { 
+    defaultSpeed = constrain(settings.speed, 10, 100); 
+    motorLeftRatio = constrain(settings.ml, 50, 100); 
+    motorRightRatio = constrain(settings.mr, 50, 100); 
+    commandDelay = constrain(settings.cmdDelay, 0, 5000);
+  }
+  EEPROM.get(0, cmdCount); if (cmdCount == 255 || cmdCount > MAX_CMDS) cmdCount = 0;
+  for(int i = 0; i < cmdCount; i++) EEPROM.get(1 + i * sizeof(Command), cmdQueue[i]);
+
+  playTone(523, 100); delay(120); playTone(659, 100); delay(120); playTone(784, 200); delay(200); 
+}
+
+void loop() {
+  unsigned long currentTime = millis();
+  if (Serial.available() > 0) {
+    String data = Serial.readStringUntil('\\n'); data.trim(); 
+    if (data.length() > 0) {
+      if (data.startsWith("?SENS")) {
+        delay(2);
+        Serial.print("SENS:"); Serial.print(analogRead(SENSOR_R1)); Serial.print(","); 
+        Serial.print(analogRead(SENSOR_L1)); Serial.print(",");
+        Serial.println(analogRead(SENSOR_R2));
+        return;
+      }
+      
+      if (data == "CLR") {
+        cmdCount = 0;
+        EEPROM.update(0, 0); 
+        isReceivingBatch = true; 
+        lastReceiveTime = currentTime;
+        playTone(2000, 50); 
+        return;
+      }
+
+      if (!isReceivingBatch) { cmdCount = 0; EEPROM.update(0, 0); isReceivingBatch = true; }
+      lastReceiveTime = currentTime; 
+      uint8_t actionType = 0; int val = 0; int ex1 = 0; int ex2 = 0;
+      
+      if (data.startsWith("SP")) { defaultSpeed = constrain(data.substring(2).toInt(), 10, 100); saveSettingsToEEPROM(); return; }
+      else if (data.startsWith("ML")) { motorLeftRatio = constrain(data.substring(2).toInt(), 50, 100); saveSettingsToEEPROM(); return; }
+      else if (data.startsWith("MR")) { motorRightRatio = constrain(data.substring(2).toInt(), 50, 100); saveSettingsToEEPROM(); return; }
+      else if (data.startsWith("DL")) { commandDelay = constrain(data.substring(2).toInt(), 0, 5000); saveSettingsToEEPROM(); return; }
+      else if (data.startsWith("SL") || data.startsWith("SR") || data.startsWith("PL") || data.startsWith("PR") || data.startsWith("F") || data.startsWith("B") || data.startsWith("L") || data.startsWith("R")) { 
+        int startIdx = 1;
+        if (data.startsWith("SL")) { actionType = 5; startIdx = 2; }
+        else if (data.startsWith("SR")) { actionType = 6; startIdx = 2; }
+        else if (data.startsWith("PL")) { actionType = 7; startIdx = 2; }
+        else if (data.startsWith("PR")) { actionType = 8; startIdx = 2; }
+        else if (data.startsWith("F")) { actionType = 1; startIdx = 1; }
+        else if (data.startsWith("B")) { actionType = 2; startIdx = 1; }
+        else if (data.startsWith("L")) { actionType = 3; startIdx = 1; }
+        else if (data.startsWith("R")) { actionType = 4; startIdx = 1; }
+        
+        int c = data.indexOf(',');
+        if (c != -1) { val = data.substring(startIdx, c).toInt(); ex1 = data.substring(c + 1).toInt(); } 
+        else { val = data.substring(startIdx).toInt(); ex1 = defaultSpeed; }
+      }
+      else if (data.startsWith("CW")) { 
+        actionType = 11; int c1 = data.indexOf(','); int c2 = data.indexOf(',', c1 + 1);
+        if (c1 != -1 && c2 != -1) { val = data.substring(2, c1).toInt(); ex1 = data.substring(c1 + 1, c2).toInt(); ex2 = data.substring(c2 + 1).toInt(); } else { val = data.substring(2).toInt(); ex1 = 600; ex2 = 1; }
+      }
+      else if (data.startsWith("D1:")) { actionType = 9; ex1 = data.substring(3).toInt(); }
+      else if (data.startsWith("D2:")) { actionType = 10; ex1 = data.substring(3).toInt(); }
+
+      if (actionType != 0 && cmdCount < MAX_CMDS) {
+        cmdQueue[cmdCount].act = actionType; 
+        cmdQueue[cmdCount].value = val; 
+        cmdQueue[cmdCount].extra1 = ex1; 
+        cmdQueue[cmdCount].extra2 = ex2;
+        EEPROM.put(1 + cmdCount * sizeof(Command), cmdQueue[cmdCount]); 
+        cmdCount++; 
+        EEPROM.put(0, cmdCount); 
+        playTone(2000, 30); 
+      }
+    }
+  }
+  if (isReceivingBatch && (currentTime - lastReceiveTime > FINISH_TRANSFER_TIMEOUT)) { playTone(1500, 800); delay(1000); isReceivingBatch = false; }
+  
+  currentButtonState = digitalRead(START_BTN);
+  if (lastButtonState == LOW && currentButtonState == HIGH) {
+    delay(50); 
+    if (digitalRead(START_BTN) == HIGH) {
+      if (cmdCount > 0) { playTone(1047, 1000); delay(1000); executeAllStoredCommands(); playTone(784, 200); delay(200); }
+      while(digitalRead(START_BTN) == HIGH); 
+    }
+  }
+  lastButtonState = currentButtonState;
+}
+
+void executeAllStoredCommands() {
+  for(int i = 0; i < cmdCount; i++) {
+    uint8_t act = cmdQueue[i].act;
+    float val = (float)cmdQueue[i].value; 
+    int ex1 = cmdQueue[i].extra1; 
+    int ex2 = cmdQueue[i].extra2;
+    
+    float baseDelayTime = (act == 3 || act == 4 || act == 7 || act == 8) ? (val / 80.0) * 250.0 : val * 5.0;
+    int currentSpeed = (ex1 <= 0) ? defaultSpeed : ex1;
+    float speedRatio = 100.0 / (float)currentSpeed;
+    float frictionBoost = (act == 3 || act == 4 || act == 7 || act == 8) ? (1.0 + ((100.0 - currentSpeed) / 100.0) * 0.08) : ((currentSpeed < 80) ? 1.04 : 1.0);
+    int compensatedDelay = (int)(baseDelayTime * speedRatio * frictionBoost);
+    
+   // --- สลับทิศทางกลับขั้วทุกคำสั่ง ---
+    if (act == 1) movePulsed(-1, -1, -1, -1, compensatedDelay, currentSpeed); // F -> ถอย
+    else if (act == 2) movePulsed(1, 1, 1, 1, compensatedDelay, currentSpeed); // B -> เดินหน้า
+    else if (act == 3) movePulsed(-1, -1, 1, 1, compensatedDelay, currentSpeed); // L -> หมุนขวา
+    else if (act == 4) movePulsed(1, 1, -1, -1, compensatedDelay, currentSpeed); // R -> หมุนซ้าย
+    else if (act == 5) movePulsed(1, -1, -1, 1, compensatedDelay, currentSpeed); // SL -> สไลด์ขวา
+    else if (act == 6) movePulsed(-1, 1, 1, -1, compensatedDelay, currentSpeed); // SR -> สไลด์ซ้าย
+    else if (act == 7) movePulsed(0, 0, 1, 1, compensatedDelay, currentSpeed); // PL -> ตีวงขวา
+    else if (act == 8) movePulsed(1, -1, 0, 0, compensatedDelay, currentSpeed); // PR -> ตีวงซ้าย
+    else if (act == 9) { servo1.write(ex1); delay(600); servo1.write(45); delay(400); } // D1
+    else if (act == 10) { servo2.write(ex1); delay(600); servo2.write(45); delay(400); } // D2
+    else if (act == 11) checkWallSequence(ex1, ex2); // CW
+
+    stopMotors(); delay(commandDelay); 
+  }
+}
+
+void movePulsed(int m1, int m2, int m3, int m4, int totalDelay, int speedPercent) {
+  if (speedPercent == 0) { stopMotors(); delay(totalDelay); return; }
+  int effectiveSpeedL = (speedPercent * motorLeftRatio) / 100;
+  int effectiveSpeedR = (speedPercent * motorRightRatio) / 100;
+  int cycleTime = 20; 
+  int onTimeL = map(effectiveSpeedL, 0, 100, 0, cycleTime);
+  int onTimeR = map(effectiveSpeedR, 0, 100, 0, cycleTime);
+
+  unsigned long startTime = millis();
+  while (millis() - startTime < (unsigned long)totalDelay) {
+    unsigned long cycleStart = millis();
+    setMotors(m1, m2, m3, m4);
+    while (millis() - cycleStart < (unsigned long)cycleTime) {
+      unsigned long elapsed = millis() - cycleStart;
+      if (elapsed >= (unsigned long)onTimeL) { 
+        digitalWrite(M1_IN1, LOW); digitalWrite(M1_IN2, LOW); 
+        digitalWrite(M2_IN1, LOW); digitalWrite(M2_IN2, LOW); 
+      }
+      if (elapsed >= (unsigned long)onTimeR) { 
+        digitalWrite(M3_IN1, LOW); digitalWrite(M3_IN2, LOW); 
+        digitalWrite(M4_IN1, LOW); digitalWrite(M4_IN2, LOW); 
+      }
+      if (millis() - startTime >= (unsigned long)totalDelay) break;
+    }
+  }
+  stopMotors();
+}
+
+void checkWallSequence(int threshold, int logic) {
+  while (true) {
+    int valL1 = analogRead(SENSOR_L1);
+    int valR1 = analogRead(SENSOR_R1); 
+    bool leftHit = (logic == 0) ? (valL1 < threshold) : (valL1 > threshold);
+    bool rightHit = (logic == 0) ? (valR1 < threshold) : (valR1 > threshold);
+
+    if (leftHit && rightHit) { stopMotors(); delay(50); break; }
+    // --- สลับทิศทางมอเตอร์ให้สอดคล้องกับการกลับขั้ว ---
+     else if (leftHit) { setMotors(1, 1, -1, -1); delay(10); stopMotors(); delay(40); }
+    else if (rightHit) { setMotors(-1, -1, 1, 1); delay(10); stopMotors(); delay(40); }
+    else { setMotors(1, 1, 1, 1); delay(15); stopMotors(); delay(40); }
+  }
+  movePulsed(-1, -1, -1, -1, 200, 40); 
+  stopMotors(); delay(100);
+}
+
+void setMotors(int m1, int m2, int m3, int m4) {
+  digitalWrite(M1_IN1, m1 == 1 ? HIGH : LOW); digitalWrite(M1_IN2, m1 == -1 ? HIGH : LOW);
+  digitalWrite(M2_IN1, m2 == 1 ? HIGH : LOW); digitalWrite(M2_IN2, m2 == -1 ? HIGH : LOW);
+  digitalWrite(M3_IN1, m3 == 1 ? HIGH : LOW); digitalWrite(M3_IN2, m3 == -1 ? HIGH : LOW);
+  digitalWrite(M4_IN1, m4 == 1 ? HIGH : LOW); digitalWrite(M4_IN2, m4 == -1 ? HIGH : LOW);
+}
+void stopMotors() { setMotors(0, 0, 0, 0); }
+void playTone(int freq, int duration) { tone(BUZZER_PIN, freq, duration); }`;
+        }
+
+        render();
+    </script>
+</body>
+</html>
